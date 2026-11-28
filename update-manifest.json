@@ -1,7 +1,7 @@
 {
-  "latestVersionCode": 3,
-  "minimumVersionCode": 3,
-  "versionName": "1.2.0",
-  "apkUrl": "https://github.com/shivamj-0303/worketa-mobile-app/releases/download/v1.2.0/worketa-employee-v1.2.0.apk",
+  "latestVersionCode": 4,
+  "minimumVersionCode": 4,
+  "versionName": "1.2.1",
+  "apkUrl": "https://github.com/shivamj-0303/worketa-mobile-app/releases/latest/download/worketa.apk",
   "releaseNotes": "Improved reliability and required security updates."
 }

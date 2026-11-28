@@ -1,12 +1,47 @@
 import { API_BASE_URL } from '../config/env';
 import { ApiEnvelope } from '../types/api';
 import { clearSession, getSession, updateAccessToken } from './storage';
+import { getCurrentAppVersion } from './appVersion';
 
 let refreshPromise: Promise<string> | null = null;
 let sessionExpiredHandler: (() => void) | null = null;
+let forceUpdateHandler: ((update: ForceUpdatePayload) => void) | null = null;
+
+export interface ForceUpdatePayload {
+  minVersion?: string;
+  latestVersion?: string;
+  apkUrl?: string;
+}
 
 export function setSessionExpiredHandler(handler: (() => void) | null): void {
   sessionExpiredHandler = handler;
+}
+
+export function setForceUpdateHandler(handler: ((update: ForceUpdatePayload) => void) | null): void {
+  forceUpdateHandler = handler;
+}
+
+export async function apiFetch(url: string, options: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(options.headers);
+  headers.set('X-App-Version', getCurrentAppVersion());
+
+  const response = await fetch(url, { ...options, headers });
+  if (response.status === 426) {
+    const update: ForceUpdatePayload = {
+      minVersion: response.headers.get('X-Min-App-Version') ?? undefined,
+      apkUrl: response.headers.get('X-App-Update-Url') ?? undefined,
+    };
+    forceUpdateHandler?.(update);
+    void response.clone().json().then((body: unknown) => {
+      const payload = body && typeof body === 'object' && 'data' in body
+        ? (body as { data: unknown }).data
+        : body;
+      if (payload && typeof payload === 'object') {
+        forceUpdateHandler?.({ ...update, ...(payload as ForceUpdatePayload) });
+      }
+    }).catch(() => undefined);
+  }
+  return response;
 }
 
 async function parseResponse(response: Response): Promise<ApiEnvelope<unknown>> {
@@ -26,7 +61,7 @@ async function refreshAccessToken(): Promise<string> {
     const { refreshToken } = await getSession();
     if (!refreshToken) throw new Error('Your session has expired. Please sign in again.');
 
-    const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+    const response = await apiFetch(`${API_BASE_URL}/auth/refresh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ refreshToken }),
@@ -51,7 +86,7 @@ async function refreshAccessToken(): Promise<string> {
 
 export async function apiRequest<T>(path: string, options: RequestInit = {}, requiresAuth = true): Promise<T> {
   const makeRequest = async (token: string | null) => {
-    const response = await fetch(`${API_BASE_URL}${path}`, {
+    const response = await apiFetch(`${API_BASE_URL}${path}`, {
       ...options,
       headers: {
         Accept: 'application/json',
